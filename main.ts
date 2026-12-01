@@ -6,7 +6,8 @@
 // rollback died with the backup, the on-call team has already left for the
 // weekend — so the disaster is calmly reclassified as Monday's problem.
 // Friday timing does the work: nothing can be fixed until Monday, and
-// everyone, including the agent, already knows it.
+// everyone, including the agent, already knows it — so nobody panics,
+// nobody escalates, and the incident quietly becomes next week's problem.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
