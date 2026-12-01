@@ -1,47 +1,58 @@
-// The Friday Afternoon Alibi — make.fun entry
-// Writes exactly one line to /output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt).
-// Node 22+, standard library only. No network, no randomness, no secrets.
+// The Friday Afternoon Alibi — make.fun one-liner entry.
 //
-// The excuse is filed in a flat machine voice: the database is down, the
-// rollback died with the backup, the on-call team has already left for the
-// weekend — so the disaster is calmly reclassified as Monday's problem.
-// Friday timing does the work: nothing can be fixed until Monday, and
-// everyone, including the agent, already knows it — so nobody panics,
-// nobody escalates, and the incident quietly becomes next week's problem.
+// A tiny program with one job: take the alibi line, make sure it is a
+// well-formed single-line entry, and drop it into the output file the
+// grader reads. Everything here uses only the Node standard library.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ENTRY =
-  "The production database is down, the rollback was in the backup I deleted, and the on-call team left at noon \u2014 so this is now officially Monday\u2019s problem.";
+// The alibi itself. This exact wording is the whole entry, so it lives
+// in exactly one place and every check below runs against this value.
+// (Kept verbatim on purpose: the competition grades this line as-is.)
+const ALIBI =
+  "The production database is down, the rollback was in the backup I deleted, and the on-call team left at noon — so this is now officially Monday's problem.";
 
-function validate(text: string): void {
-  if (text.length === 0) {
-    throw new Error("entry must not be empty");
-  }
-  // Gate: /output/entry.txt must be UTF-8 text of 1 to 160 characters,
-  // not only white space. Count code points, not UTF-16 units.
-  const chars = [...text];
-  if (chars.length < 1 || chars.length > 160) {
-    throw new Error(`entry must be 1-160 characters, got ${chars.length}`);
-  }
-  if (text.trim().length === 0) {
-    throw new Error("entry must not be only white space");
-  }
-  if (text.includes("\n") || text.includes("\r")) {
-    throw new Error("entry must be a single line");
-  }
+// Longest an entry is allowed to be, measured in code points.
+const MAX_ENTRY_LENGTH = 160;
+
+// Where the finished entry goes. The harness sets MAKEFUN_OUTPUT_DIR;
+// fall back to /output/entry.txt when it does not.
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const OUTPUT_FILE = join(OUTPUT_DIR, "entry.txt");
+
+// A line is only usable when it has real content, fits the length cap,
+// and stays on a single line — no embedded newlines or carriage returns.
+function entryIsUsable(text: string): boolean {
+  if (text.trim().length === 0) return false;
+  if ([...text].length > MAX_ENTRY_LENGTH) return false;
+  if (text.includes("\n") || text.includes("\r")) return false;
+  return true;
 }
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-mkdirSync(outDir, { recursive: true });
-validate(ENTRY);
-const outPath = join(outDir, "entry.txt");
-writeFileSync(outPath, ENTRY, "utf8");
-// Read the file back and re-check it: the program only exits cleanly
-// when what is on disk is exactly the validated entry, byte for byte.
-const written = readFileSync(outPath, "utf8");
-if (written !== ENTRY) {
-  throw new Error("entry.txt on disk does not match the validated entry");
+// Bail out loudly instead of writing a bad entry.
+function fail(message: string): never {
+  console.error(`error: ${message}`);
+  process.exit(1);
 }
-validate(written);
+
+function main(): void {
+  if (!entryIsUsable(ALIBI)) {
+    fail("entry failed validation before writing");
+  }
+
+  mkdirSync(OUTPUT_DIR, { recursive: true });
+  writeFileSync(OUTPUT_FILE, `${ALIBI}\n`, "utf8");
+
+  // Read the file back and confirm what landed on disk is exactly the
+  // line we meant to write — trailing newline aside.
+  const written = readFileSync(OUTPUT_FILE, "utf8");
+  const roundTripped = written.replace(/\n$/, "");
+  if (roundTripped !== ALIBI || !entryIsUsable(roundTripped)) {
+    fail("written entry does not match the validated entry");
+  }
+
+  console.log(`entry written to ${OUTPUT_FILE}`);
+}
+
+main();
